@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Informasi Alumni - Google Sheet</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #1f2937; }
+        .chart-container { position: relative; width: 100%; height: 300px; max-height: 350px; }
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- KONFIGURASI PENTING -->
+    <script>
+        // URL Web App Google Script Anda
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzyk24HnrEsyCZAqZWDm9KSEDQyPrThBgVZenRzptLPA36HabGnfRxJlf-NH0zgryvR/exec"; 
+    </script>
+
+    <!-- Loading Overlay -->
+    <div id="loading-indicator" class="fixed inset-0 bg-white bg-opacity-95 z-[60] flex flex-col items-center justify-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mb-4"></div>
+        <p class="text-gray-600 font-medium">Mengambil data dari Google Sheet...</p>
+        <p class="text-xs text-gray-400 mt-2">Menghubungkan ke Database...</p>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="bg-green-800 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fas fa-file-excel text-green-300 text-2xl mr-2"></i>
+                    <span class="font-bold text-xl tracking-tight">AlumniConnect <span class="text-xs font-normal text-green-200 ml-1">GSheet v1.0</span></span>
+                    <div class="hidden md:block ml-10 space-x-4">
+                        <button onclick="switchTab('dashboard')" class="hover:bg-green-700 px-3 py-2 rounded-md text-sm font-medium">Dashboard</button>
+                        <button onclick="switchTab('directory')" class="hover:bg-green-700 px-3 py-2 rounded-md text-sm font-medium">Direktori</button>
+                    </div>
+                </div>
+                <div>
+                    <button onclick="openModal()" class="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-1.5 rounded-full text-sm font-medium shadow flex items-center gap-2">
+                        <i class="fas fa-plus"></i> <span class="hidden sm:inline">Input Data</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">Dashboard Eksekutif</h1>
+                <p class="mt-2 text-gray-600">Data terintegrasi langsung dengan Spreadsheet Google.</p>
+            </div>
+            <div class="text-right">
+                <button onclick="fetchData()" class="text-sm text-blue-600 hover:underline"><i class="fas fa-sync-alt"></i> Refresh Data</button>
+            </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-xl shadow p-6 border-l-4 border-green-600 card-hover">
+                <div class="flex justify-between">
+                    <div><p class="text-sm font-medium text-gray-500">Total Alumni</p><h3 class="text-3xl font-bold text-gray-800 mt-1" id="kpi-total">0</h3></div>
+                    <div class="p-2 bg-green-100 rounded text-green-600"><i class="fas fa-users text-xl"></i></div>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl shadow p-6 border-l-4 border-blue-500 card-hover">
+                <div class="flex justify-between">
+                    <div><p class="text-sm font-medium text-gray-500">Terverifikasi</p><h3 class="text-3xl font-bold text-gray-800 mt-1" id="kpi-verified">0%</h3></div>
+                    <div class="p-2 bg-blue-100 rounded text-blue-600"><i class="fas fa-check-circle text-xl"></i></div>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl shadow p-6 border-l-4 border-purple-500 card-hover">
+                <div class="flex justify-between">
+                    <div><p class="text-sm font-medium text-gray-500">Angkatan Top</p><h3 class="text-3xl font-bold text-gray-800 mt-1" id="kpi-top-year">-</h3></div>
+                    <div class="p-2 bg-purple-100 rounded text-purple-600"><i class="fas fa-calendar-alt text-xl"></i></div>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl shadow p-6 border-l-4 border-yellow-500 card-hover">
+                <div class="flex justify-between">
+                    <div><p class="text-sm font-medium text-gray-500">Lunas 2025</p><h3 class="text-3xl font-bold text-gray-800 mt-1" id="kpi-paid">0</h3></div>
+                    <div class="p-2 bg-yellow-100 rounded text-yellow-600"><i class="fas fa-coins text-xl"></i></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white rounded-xl shadow p-6 lg:col-span-1">
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Gender</h3>
+                <div class="chart-container"><canvas id="genderChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl shadow p-6 lg:col-span-2">
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Sebaran Angkatan</h3>
+                <div class="chart-container"><canvas id="yearChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div class="bg-white rounded-xl shadow p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Profesi</h3>
+                <div class="chart-container"><canvas id="jobChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl shadow p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Tren Iuran</h3>
+                <div class="chart-container"><canvas id="subscriptionChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Directory Table -->
+        <div id="directory" class="bg-white rounded-xl shadow overflow-hidden scroll-mt-24">
+            <div class="p-6 border-b border-gray-100 bg-gray-50 flex flex-col md:flex-row justify-between gap-4">
+                <div>
+                    <h3 class="text-xl font-bold text-gray-900">Direktori Anggota</h3>
+                    <p class="text-sm text-gray-500">Cari data real-time</p>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="searchInput" placeholder="Cari nama/instansi..." onkeyup="handleFilter()" class="px-4 py-2 border rounded-lg text-sm w-full md:w-64">
+                    <select id="yearFilter" onchange="handleFilter()" class="px-4 py-2 border rounded-lg text-sm bg-white">
+                        <option value="all">Semua Tahun</option>
+                    </select>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nama & Email</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Angkatan</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pekerjaan</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status Iuran</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alumniTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+            <div class="px-6 py-3 border-t bg-gray-50 text-xs text-gray-500">
+                Menampilkan maksimal 100 data terbaru untuk performa.
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal Form -->
+    <div id="addModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeModal()"></div>
+            <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <form id="addForm" onsubmit="submitToSheet(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                        <div class="flex justify-between items-center mb-4">
+                             <h3 class="text-lg leading-6 font-medium text-gray-900" id="modal-title">Input Data Alumni</h3>
+                             <button type="button" onclick="closeModal()" class="text-gray-400 hover:text-gray-500"><i class="fas fa-times"></i></button>
+                        </div>
+                       
+                        <div class="space-y-4">
+                            <div><label class="block text-sm font-medium text-gray-700">Nama Lengkap</label><input type="text" name="fullName" required class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div><label class="block text-sm font-medium text-gray-700">Email</label><input type="email" name="email" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                                <div><label class="block text-sm font-medium text-gray-700">No HP</label><input type="text" name="phone" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div><label class="block text-sm font-medium text-gray-700">Angkatan</label><input type="number" name="classYear" required class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                                <div><label class="block text-sm font-medium text-gray-700">Gender</label>
+                                    <select name="gender" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm bg-white">
+                                        <option value="Pria">Pria</option><option value="Wanita">Wanita</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div><label class="block text-sm font-medium text-gray-700">Pekerjaan</label><input type="text" name="jobType" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                            <div><label class="block text-sm font-medium text-gray-700">Instansi</label><input type="text" name="company" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"></div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit" id="btn-submit" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 sm:ml-3 sm:w-auto sm:text-sm">Simpan ke Sheet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Logic Scripts -->
+    <script>
+        window.alumniData = [];
+        let charts = {};
+
+        window.switchTab = (tab) => {
+            if(tab === 'dashboard') window.scrollTo({ top: 0, behavior: 'smooth' });
+            else document.getElementById('directory').scrollIntoView({ behavior: 'smooth' });
+        };
+
+        window.openModal = () => document.getElementById('addModal').classList.remove('hidden');
+        window.closeModal = () => document.getElementById('addModal').classList.add('hidden');
+
+        // --- CORE FUNCTION: Fetch Data from Google Sheet ---
+        window.fetchData = async () => {
+            const loader = document.getElementById('loading-indicator');
+            loader.classList.remove('hidden');
+            
+            try {
+                const response = await fetch(SCRIPT_URL);
+                const data = await response.json();
+                
+                if (data && Array.isArray(data)) {
+                    window.alumniData = data;
+                    updateDashboard();
+                } else {
+                    console.error("Format data salah:", data);
+                    alert("Gagal membaca format data dari Google Sheet. Cek struktur JSON di GAS.");
+                }
+            } catch (error) {
+                console.error("Fetch error:", error);
+                alert("Gagal terhubung ke Google Sheet. Pastikan URL Script benar dan deployment 'Anyone'.");
+            } finally {
+                loader.classList.add('hidden');
+            }
+        };
+
+        // --- CORE FUNCTION: Write Data to Google Sheet ---
+        window.submitToSheet = async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-submit');
+            const originalText = btn.innerText;
+            btn.innerText = "Menyimpan...";
+            btn.disabled = true;
+
+            const form = document.getElementById('addForm');
+            const formData = {
+                fullName: form.fullName.value,
+                email: form.email.value,
+                phone: form.phone.value,
+                gender: form.gender.value,
+                classYear: form.classYear.value,
+                jobType: form.jobType.value,
+                company: form.company.value,
+                isVerified: 0,
+                subs: { '2022': 0, '2023': 0, '2024': 0, '2025': 0, '2026': 0 }
+            };
+
+            try {
+                // Menggunakan 'no-cors' karena keterbatasan GAS simple trigger untuk cross-origin POST
+                await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+                
+                // Asumsi sukses jika tidak throw error (karena no-cors opaque response)
+                alert("Data berhasil dikirim ke Google Sheet! (Klik Refresh Data setelah beberapa detik)");
+                closeModal();
+                form.reset();
+                
+                // Delay sedikit sebelum refresh agar GAS selesai menulis
+                setTimeout(fetchData, 2000);
+
+            } catch (error) {
+                console.error("Submit Error:", error);
+                alert("Terjadi kesalahan saat menyimpan.");
+            } finally {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }
+        };
+
+        // --- Visualization & Table Logic ---
+        window.updateDashboard = () => {
+            const data = window.alumniData;
+            
+            const verified = data.filter(d => d.isVerified == 1).length;
+            const paid2025 = data.filter(d => d.subs && d.subs['2025'] == 1).length;
+            
+            const yearCounts = {};
+            data.forEach(d => { yearCounts[d.classYear] = (yearCounts[d.classYear] || 0) + 1; });
+            const topYear = Object.keys(yearCounts).length ? Object.keys(yearCounts).reduce((a, b) => yearCounts[a] > yearCounts[b] ? a : b) : '-';
+
+            document.getElementById('kpi-total').innerText = data.length;
+            document.getElementById('kpi-verified').innerText = data.length ? Math.round((verified/data.length)*100) + '%' : '0%';
+            document.getElementById('kpi-top-year').innerText = topYear;
+            document.getElementById('kpi-paid').innerText = paid2025;
+
+            populateYearFilter();
+            updateCharts(data);
+            handleFilter(); 
+        };
+
+        function updateCharts(data) {
+            const getCounts = (key) => {
+                const c = {}; 
+                data.forEach(d => { 
+                    const val = d[key] ? d[key] : 'Lainnya'; 
+                    c[val] = (c[val]||0)+1;
+                });
+                return c;
+            };
+
+            const genderData = getCounts('gender');
+            createOrUpdateChart('genderChart', 'doughnut', {
+                labels: Object.keys(genderData),
+                datasets: [{ 
+                    data: Object.values(genderData),
+                    backgroundColor: ['#15803d', '#eab308', '#3b82f6'] 
+                }]
+            });
+
+            const yearData = getCounts('classYear');
+            const years = Object.keys(yearData).sort((a,b)=>a-b);
+            createOrUpdateChart('yearChart', 'bar', {
+                labels: years,
+                datasets: [{ label: 'Jumlah', data: years.map(y=>yearData[y]), backgroundColor: '#3b82f6' }]
+            });
+
+            const jobData = getCounts('jobType');
+            const jobEntries = Object.entries(jobData).sort((a,b)=>b[1]-a[1]).slice(0, 10);
+            createOrUpdateChart('jobChart', 'bar', {
+                labels: jobEntries.map(e=>e[0]),
+                datasets: [{ label: 'Profesi', data: jobEntries.map(e=>e[1]), backgroundColor: '#a855f7' }],
+                indexAxis: 'y'
+            });
+
+            const yearsList = ['2022', '2023', '2024', '2025', '2026'];
+            const subData = yearsList.map(y => data.filter(d => d.subs && d.subs[y] == 1).length);
+            createOrUpdateChart('subscriptionChart', 'line', {
+                labels: yearsList,
+                datasets: [{ 
+                    label: 'Lunas', 
+                    data: subData, 
+                    borderColor: '#eab308', backgroundColor: 'rgba(234, 179, 8, 0.1)', fill: true 
+                }]
+            });
+        }
+
+        function createOrUpdateChart(id, type, dataConfig) {
+            const ctx = document.getElementById(id).getContext('2d');
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: type === 'doughnut' } },
+                scales: type !== 'doughnut' ? { x: { display: type !== 'bar' || !dataConfig.indexAxis }, y: { grid: { display: false } } } : {}
+            };
+            if(type === 'bar' && dataConfig.indexAxis === 'y') options.scales.x = { display: false };
+
+            if (charts[id]) { charts[id].data = dataConfig; charts[id].update(); } 
+            else { charts[id] = new Chart(ctx, { type, data: dataConfig, options }); }
+        }
+
+        function populateYearFilter() {
+            const select = document.getElementById('yearFilter');
+            const currentVal = select.value;
+            const years = [...new Set(window.alumniData.map(d => d.classYear))].sort((a,b)=>b-a);
+            select.innerHTML = '<option value="all">Semua Tahun</option>';
+            years.forEach(y => {
+                const opt = document.createElement('option');
+                opt.value = y; opt.innerText = y;
+                select.appendChild(opt);
+            });
+            select.value = currentVal;
+        }
+
+        window.handleFilter = () => {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const year = document.getElementById('yearFilter').value;
+            const filtered = window.alumniData.filter(d => {
+                const name = d.fullName || '';
+                const comp = d.company || '';
+                const matchName = name.toLowerCase().includes(search) || comp.toLowerCase().includes(search);
+                const matchYear = year === 'all' || d.classYear == year;
+                return matchName && matchYear;
+            });
+            renderTable(filtered.slice(0, 100));
+        };
+
+        function renderTable(data) {
+            const tbody = document.getElementById('alumniTableBody');
+            tbody.innerHTML = '';
+            
+            data.forEach(d => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50";
+                
+                let badges = '';
+                if(d.subs) {
+                    ['2025', '2026'].forEach(y => {
+                        if(d.subs[y] == 1) badges += `<span class="ml-1 px-2 text-[10px] bg-green-100 text-green-800 rounded-full font-bold">${y}</span>`;
+                    });
+                }
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="text-sm font-medium text-gray-900">${d.fullName}</div>
+                        <div class="text-xs text-gray-500">${d.email || '-'}</div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${d.classYear}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="text-sm text-gray-900">${d.jobType || '-'}</div>
+                        <div class="text-xs text-gray-500">${d.company || '-'}</div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                       ${badges || '<span class="text-xs text-gray-400 italic">-</span>'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            if(data.length === 0) tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-4 text-center text-gray-500">Data tidak ditemukan.</td></tr>';
+        }
+
+        // Initialize
+        document.addEventListener("DOMContentLoaded", () => {
+            fetchData();
+        });
+    </script>
+</body>
+</html>
